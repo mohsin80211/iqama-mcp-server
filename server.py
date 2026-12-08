@@ -376,10 +376,38 @@ def _fetch_icor(day: date) -> dict:
 FETCHERS = {"sammamish": _fetch_sma, "maps": _fetch_maps, "icor": _fetch_icor}
 
 
+_MOSQUE_ALIASES = {
+    "sammamish": "sammamish",
+    "sma": "sammamish",
+    "sammamish mosque": "sammamish",
+    "sammamish mosque (sma)": "sammamish",
+    "maps": "maps",
+    "maps redmond": "maps",
+    "mapsredmond": "maps",
+    "muslim association of puget sound": "maps",
+    "icor": "icor",
+    "islamic center of redmond": "icor",
+    "islamic center of redmond (icor)": "icor",
+    "redmond mosque": "icor",
+}
+
+
 def _today(mosque: str) -> dict:
-    if mosque not in FETCHERS:
-        raise ValueError(f"Unknown mosque {mosque!r}; use one of {sorted(FETCHERS)}")
-    return _result(mosque, _now().date(), FETCHERS[mosque])
+    # Clients (and the models driving them) pass mosque names the way
+    # people say them — "ICOR", "Sammamish Mosque", "MAPS Redmond".
+    # Normalize case/spacing and known aliases to the canonical key;
+    # an unknown name comes back as a structured error, never a raise,
+    # so a tool call can't hard-fail on a naming variant.
+    key = _MOSQUE_ALIASES.get(str(mosque).strip().lower())
+    if key is None:
+        return {
+            "mosque": mosque,
+            "date": _now().date().isoformat(),
+            "error": f"Unknown mosque {mosque!r}; use one of {sorted(FETCHERS)}",
+            "fetched_at": _now().isoformat(timespec="seconds"),
+            "cached": False,
+        }
+    return _result(key, _now().date(), FETCHERS[key])
 
 
 # ------------------------------------------------------------------ tools
@@ -424,7 +452,7 @@ def next_iqama(mosque: str) -> str:
     upcoming.sort()
     nxt = next((u for u in upcoming if u[0] > now), None)
     out = {
-        "mosque": mosque,
+        "mosque": data["mosque"],
         "date": data["date"],
         "source": data["source"],
         "fetched_at": data["fetched_at"],
